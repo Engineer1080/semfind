@@ -799,9 +799,7 @@ fn run(
     let model_directory = || -> Result<PathBuf> {
         match cli.model_dir.as_ref().or(saved_model_directory.as_ref()) {
             Some(path) => Ok(path.clone()),
-            None => Ok(data_dir(messages)?
-                .join("model")
-                .join(selected_model.directory())),
+            None => default_model_directory(selected_model, messages),
         }
     };
     let device = match cli.device {
@@ -907,7 +905,7 @@ fn run(
                     if gemma2 {
                         LocalModel::is_multimodal_checkpoint(&path)
                     } else {
-                        path.join("model.onnx").is_file() && path.join("tokenizer.json").is_file()
+                        onnx_model_files_present(&path)
                     }
                 });
                 let caption_model_name = caption_choice.as_ref().and_then(|setting| {
@@ -1568,6 +1566,25 @@ fn print_json(output: &mut impl Write, data: &impl serde::Serialize) -> Result<(
     let json = serde_json::to_string(data)?;
     writeln!(output, "{json}")?;
     Ok(())
+}
+
+fn onnx_model_files_present(directory: &Path) -> bool {
+    directory.join("model.onnx").is_file() && directory.join("tokenizer.json").is_file()
+}
+
+fn default_model_directory(model: ModelChoice, messages: &Messages) -> Result<PathBuf> {
+    let local = data_dir(messages)?.join("model").join(model.directory());
+    if matches!(model, ModelChoice::Granite97M)
+        && !onnx_model_files_present(&local)
+        && let Ok(executable) = env::current_exe()
+        && let Some(prefix) = executable.parent().and_then(Path::parent)
+    {
+        let bundled = prefix.join("share/semfind/model").join(model.directory());
+        if onnx_model_files_present(&bundled) {
+            return Ok(bundled);
+        }
+    }
+    Ok(local)
 }
 
 fn data_dir(messages: &Messages) -> Result<PathBuf> {

@@ -86,6 +86,45 @@ esac
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn status_detects_bundled_granite_in_a_fresh_profile() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let prefix = temp.path().join("app");
+    let bin = prefix.join("bin");
+    let bundled = prefix.join("share/semfind/model/granite-97m-r2");
+    let data = temp.path().join("data");
+    fs::create_dir_all(&bin)?;
+    fs::create_dir_all(&bundled)?;
+    let executable = bin.join("semfind");
+    fs::copy(env!("CARGO_BIN_EXE_semfind"), &executable)?;
+
+    let status = |options: &[&str]| -> Result<serde_json::Value> {
+        let output = Command::new(&executable)
+            .env("XDG_DATA_HOME", &data)
+            .env("XDG_CONFIG_HOME", temp.path().join("config"))
+            .env("SEMFIND_INDEX_DIR", temp.path().join("index"))
+            .env_remove("SEMFIND_MODEL_DIR")
+            .env_remove("SEMFIND_MODEL")
+            .args(options)
+            .args(["status", "--json"])
+            .output()?;
+        Ok(serde_json::from_slice(&success(output)?)?)
+    };
+
+    fs::write(bundled.join("model.onnx"), "")?;
+    assert_eq!(status(&[])?["model_files_present"], false);
+    fs::write(bundled.join("tokenizer.json"), "")?;
+    let default = status(&[])?;
+    assert_eq!(default["model_files_present"], true);
+    assert_eq!(default["model_name"], "Granite 97M Multilingual R2");
+    assert_eq!(
+        status(&["--model", "e5-small"])?["model_files_present"],
+        false
+    );
+    Ok(())
+}
+
 #[test]
 fn status_json_and_usage_exit_codes() -> Result<()> {
     let temp = tempfile::tempdir()?;

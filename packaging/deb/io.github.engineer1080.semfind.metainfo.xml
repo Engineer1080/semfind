@@ -38,12 +38,13 @@
   <url type="bugtracker">https://github.com/Engineer1080/semfind/issues</url>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/Engineer1080/semfind/0a6c02d305cae76ffc37364be16542a7cb7f0a27/docs/screenshots/semfind-search.png</image>
+      <image>https://raw.githubusercontent.com/Engineer1080/semfind/e29ffdbac61893c1538199715e8cee19156f1c0f/docs/screenshots/semfind-search.png</image>
       <caption>Find a relevant passage in an indexed document</caption>
       <caption xml:lang="de">Eine passende Textstelle in einem indexierten Dokument finden</caption>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.4.7" date="2026-12-05"/>
     <release version="0.4.6" date="2026-12-05"/>
     <release version="0.4.5" date="2026-11-24"/>
   </releases>

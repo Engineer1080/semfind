@@ -11,10 +11,14 @@ for models, settings, and the index.
   offers folder selection and leaves out the full home scan. The indexer
   accepts granted document portal paths and continues to skip hidden files,
   symlinks, and unrelated runtime paths.
-- Use Granite 97M on CPU as the first-run baseline. With an empty profile,
-  select the model before choosing a folder. The downloader verifies model
-  files against pinned hashes. Check that the selected model can be
-  redistributed under its own license if including it in the package.
+- Granite 97M on CPU is the first-run baseline. Semfind finds an installed
+  Granite checkpoint in `share/semfind/model/granite-97m-r2` relative to the
+  application prefix when the default checkpoint is absent from the user data
+  directory. An explicit or saved model choice takes precedence. An empty
+  profile can index folders offline when both checkpoint files are bundled.
+  Packages should ship the pinned ONNX and tokenizer files and include their
+  applicable license notices. If the checkpoint is absent, the model picker
+  still offers a hash-verified download.
 - Keep filename search for images, video, and audio. The sandboxed GUI leaves
   out Florence-2 and EmbeddingGemma 2 setup, which currently installs a
   user-local PyTorch runtime.

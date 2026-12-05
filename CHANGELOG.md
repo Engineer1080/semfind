@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.7
+
+- Automatically use a bundled Granite 97M Multilingual R2 checkpoint when the default model is absent from the user data directory. Explicit and saved model choices retain priority.
+- Verify that a fresh profile can index and search offline with the bundled CPU model in the GNOME Flatpak runtime.
+
 ## 0.4.6
 
 - Index folders granted through the Linux document portal. Search respects revoked grants and continues to skip hidden files and symlinks.
