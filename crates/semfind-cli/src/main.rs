@@ -903,6 +903,13 @@ fn run(
                     None => selected_model.name(),
                 };
                 let caption_choice = (!gemma2).then(caption_setting).transpose()?;
+                let model_files_present = model_directory().ok().is_some_and(|path| {
+                    if gemma2 {
+                        LocalModel::is_multimodal_checkpoint(&path)
+                    } else {
+                        path.join("model.onnx").is_file() && path.join("tokenizer.json").is_file()
+                    }
+                });
                 let caption_model_name = caption_choice.as_ref().and_then(|setting| {
                     caption_directory()
                         .ok()
@@ -920,6 +927,7 @@ fn run(
                     &StatusWithModels {
                         index: status,
                         model_name,
+                        model_files_present,
                         caption_model_name,
                         caption_model: caption_choice.map(|setting| setting.model),
                         direct_images: gemma2,
@@ -1185,6 +1193,7 @@ struct StatusWithModels {
     #[serde(flatten)]
     index: Status,
     model_name: &'static str,
+    model_files_present: bool,
     caption_model_name: Option<&'static str>,
     caption_model: Option<CaptionChoice>,
     direct_images: bool,

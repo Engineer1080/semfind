@@ -103,8 +103,14 @@ def stage_gui(build, version):
         theme.mkdir(parents=True)
         shutil.copyfile(PACKAGING / f"icons/semfind-{size}.png", theme / f"{APP_ID}.png")
     metadata = ET.parse(PACKAGING / f"{APP_ID}.metainfo.xml")
-    date = datetime.now(UTC).date().isoformat()
-    ET.SubElement(ET.SubElement(metadata.getroot(), "releases"), "release", version=version, date=date)
+    releases = metadata.getroot().find("releases")
+    if releases is None:
+        releases = ET.SubElement(metadata.getroot(), "releases")
+    release = releases.find(f"release[@version='{version.removesuffix('-1')}']")
+    if release is None:
+        releases.insert(0, ET.Element("release", version=version, date=datetime.now(UTC).date().isoformat()))
+    else:
+        release.set("version", version)
     metadata.write(metainfo / f"{APP_ID}.metainfo.xml", encoding="utf-8", xml_declaration=True)
 
     (stage / "DEBIAN/control").write_text(

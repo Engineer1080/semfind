@@ -219,6 +219,7 @@ class SearchWindow(Gtk.ApplicationWindow):
     def __init__(self, application, cli):
         super().__init__(application=application, title="Semfind", default_width=1080, default_height=760)
         self.cli = cli
+        self.sandboxed = Path("/.flatpak-info").is_file()
         self.status = {}
         self.last_embedding = None
         self.last_caption_backend = None
@@ -276,6 +277,8 @@ class SearchWindow(Gtk.ApplicationWindow):
         self.sidebar.append(label(_("SEARCH IN"), "section-label"))
         previous = None
         for category, (name, icon) in CATEGORIES.items():
+            if self.sandboxed and category == "application":
+                continue
             tab = Gtk.ToggleButton()
             if previous:
                 tab.set_group(previous)
@@ -324,7 +327,12 @@ class SearchWindow(Gtk.ApplicationWindow):
 
         hero = box(14, vertical=True, style="search-panel")
         hero.append(label(_("Find by meaning."), "hero-title"))
-        hero.append(label(_("Search your files, apps, Linux commands, and settings."), "hero-subtitle", wrap=True))
+        subtitle = (
+            _("Search your indexed files, Linux commands, and settings.")
+            if self.sandboxed
+            else _("Search your files, apps, Linux commands, and settings.")
+        )
+        hero.append(label(subtitle, "hero-subtitle", wrap=True))
         form = box(10)
         self.entry = Gtk.Entry(
             placeholder_text=_("Describe what you're looking for…"), hexpand=True, max_length=2048
@@ -409,7 +417,7 @@ class SearchWindow(Gtk.ApplicationWindow):
             self.cached_query = False
         caption_name = self.status.get("caption_model_name")
         self.caption_summary.set_visible(
-            "caption_model_name" in self.status and not self.status.get("direct_images")
+            not self.sandboxed and "caption_model_name" in self.status and not self.status.get("direct_images")
         )
         self.caption_name.set_label(caption_name or _("Not set up"))
         self.caption_device.set_visible(bool(caption_name))
@@ -474,10 +482,12 @@ class SearchWindow(Gtk.ApplicationWindow):
         if not self.status.get("chunks"):
             welcome = box(10, vertical=True, style="surface")
             welcome.append(label(_("Make your files searchable"), "card-title"))
-            welcome.append(label(
-                _("Choose an embedding model, then index a folder or your home directory."),
-                "muted", wrap=True,
-            ))
+            instruction = (
+                _("Choose an embedding model, then index a folder.")
+                if self.sandboxed
+                else _("Choose an embedding model, then index a folder or your home directory.")
+            )
+            welcome.append(label(instruction, "muted", wrap=True))
             welcome.append(button(_("Set up your index"), self.manage_index, "quiet", "folder-symbolic"))
         else:
             welcome = box(10, vertical=True, style="surface")
@@ -502,6 +512,8 @@ class SearchWindow(Gtk.ApplicationWindow):
                 row_spacing=8,
             )
             for query, category in examples:
+                if self.sandboxed and category == "application":
+                    continue
                 suggestion = button(query, lambda q=query, c=category: self.example(q, c), "example")
                 text = suggestion.get_child()
                 text.set_wrap(True)
@@ -687,10 +699,11 @@ class SearchWindow(Gtk.ApplicationWindow):
         container = box(14, vertical=True, style="workspace")
         dialog.set_child(container)
         container.append(label(_("Your local index"), "card-title"))
-        container.append(label(
-            _("Semfind indexes only the folders you choose. The home scan also adds installed apps and local commands."),
-            "muted", wrap=True,
-        ))
+        if not self.sandboxed:
+            container.append(label(
+                _("Semfind indexes only the folders you choose. The home scan also adds installed apps and local commands."),
+                "muted", wrap=True,
+            ))
 
         roots = box(8, vertical=True)
         scroll = Gtk.ScrolledWindow(propagate_natural_height=True, max_content_height=270)
@@ -709,11 +722,16 @@ class SearchWindow(Gtk.ApplicationWindow):
             roots.append(row)
 
         buttons = box(8)
-        buttons.append(button(_("Switch Model"), lambda: self.switch_model(dialog), "quiet"))
-        if self.status.get("caption_model"):
+        needs_model = self.sandboxed and self.status.get("model_files_present") is False
+        buttons.append(button(_("Switch Model"), lambda: self.switch_model(dialog),
+                              "primary" if needs_model else "quiet"))
+        if self.status.get("caption_model") and not self.sandboxed:
             buttons.append(button(_("Image model"), lambda: self.switch_caption_model(dialog), "quiet"))
-        buttons.append(button(_("Index home"), lambda: self.index_home(dialog), "quiet"))
-        buttons.append(button(_("Choose folder"), lambda: self.choose_folder(dialog), "primary"))
+        if not self.sandboxed:
+            buttons.append(button(_("Index home"), lambda: self.index_home(dialog), "quiet"))
+        choose_folder = button(_("Choose folder"), lambda: self.choose_folder(dialog), "primary")
+        choose_folder.set_sensitive(not needs_model)
+        buttons.append(choose_folder)
         container.append(buttons)
         dialog.present()
 
@@ -730,7 +748,9 @@ class SearchWindow(Gtk.ApplicationWindow):
         dialog.set_child(content)
         current_name = self.status.get("model_name", "Granite 97M Multilingual R2")
         content.append(label(_("Current model · {name}", name=_(current_name)), "card-title", wrap=True))
-        names = [name for _, name in EMBEDDING_MODELS]
+        models = tuple((model, name) for model, name in EMBEDDING_MODELS
+                       if not self.sandboxed or model != "embeddinggemma-2")
+        names = [name for _, name in models]
         choices = Gtk.DropDown.new_from_strings([_(name) for name in names])
         current_choice = "E5 Small" if current_name == "E5 Small (INT8)" else current_name
         choices.set_selected(names.index(current_choice) if current_choice in names else 0)
@@ -743,7 +763,7 @@ class SearchWindow(Gtk.ApplicationWindow):
         content.append(terms)
 
         def prepare():
-            model, name = EMBEDDING_MODELS[choices.get_selected()]
+            model, name = models[choices.get_selected()]
             if model:
                 dialog.close()
                 self.prepare_model(model, name)
@@ -773,7 +793,7 @@ class SearchWindow(Gtk.ApplicationWindow):
         content.append(actions)
 
         def update_choice(*_args):
-            model = EMBEDDING_MODELS[choices.get_selected()][0]
+            model = models[choices.get_selected()][0]
             custom = model is None
             gemma_download = {
                 "embeddinggemma-2": "1.53 GB",
@@ -902,7 +922,7 @@ class SearchWindow(Gtk.ApplicationWindow):
 
     def refresh_folder(self, dialog, folder):
         dialog.close()
-        image_options = ["--caption-images"] if self.status.get("caption_model_name") else []
+        image_options = ["--caption-images"] if self.status.get("caption_model_name") and not self.sandboxed else []
         self.start_index_job(
             ["index", *image_options, *self.runtime_options(), "--", folder], _("Indexing the selected folder"),
         )

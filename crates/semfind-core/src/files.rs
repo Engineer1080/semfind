@@ -116,9 +116,10 @@ pub(crate) fn root(path: &Path) -> Result<PathBuf> {
 }
 
 pub(crate) fn allowed(path: &Path) -> bool {
-    if ["/proc", "/sys", "/dev", "/run"]
+    if ["/proc", "/sys", "/dev"]
         .iter()
         .any(|p| path.starts_with(p))
+        || (path.starts_with("/run") && !document_portal_path(path))
     {
         return false;
     }
@@ -130,14 +131,42 @@ pub(crate) fn allowed(path: &Path) -> bool {
 }
 
 #[cfg(target_os = "linux")]
+fn document_portal_path(path: &Path) -> bool {
+    let uid = rustix::process::getuid().as_raw();
+    let mount = Path::new("/run/user").join(uid.to_string()).join("doc");
+    let Ok(relative) = path.strip_prefix(mount) else {
+        return false;
+    };
+    let mut parts = relative.components();
+    matches!(parts.next(), Some(Component::Normal(id)) if
+        id.to_str().is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit())))
+        && matches!(parts.next(), Some(Component::Normal(_)))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn document_portal_path(_path: &Path) -> bool {
+    false
+}
+
+#[cfg(target_os = "linux")]
 fn directory(path: &Path) -> Result<rustix::fd::OwnedFd> {
-    Ok(openat2(
+    let directory = openat2(
         rustix::fs::CWD,
         path,
         OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
         Mode::empty(),
         ResolveFlags::NO_SYMLINKS,
-    )?)
+    )?;
+    if path.starts_with("/run") {
+        // A portal grant is exposed as a directory on the document portal's FUSE mount.
+        const FUSE_SUPER_MAGIC: u64 = 0x65735546;
+        ensure!(
+            document_portal_path(path)
+                && rustix::fs::fstatfs(&directory)?.f_type as u64 == FUSE_SUPER_MAGIC,
+            "expected a document portal grant"
+        );
+    }
+    Ok(directory)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -393,6 +422,25 @@ pub(crate) fn index_file(directory: &Path) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_direct_paths_under_a_document_grant_are_allowed_in_run() {
+        let uid = rustix::process::getuid().as_raw();
+        let mount = PathBuf::from(format!("/run/user/{uid}/doc"));
+        assert!(allowed(&mount.join("3e4f/Selected folder/note.txt")));
+        for path in [
+            mount.clone(),
+            mount.join("3e4f"),
+            mount.join("by-app/io.github.engineer1080.semfind/3e4f/Selected folder"),
+            mount.join("3e4f/Selected folder/.private/secret.txt"),
+            mount.join("3e4f/Selected folder/../../outside"),
+            PathBuf::from(format!("/run/user/{uid}/bus")),
+            PathBuf::from(format!("/run/user/{}/doc/3e4f/Selected folder", uid + 1)),
+        ] {
+            assert!(!allowed(&path), "{}", path.display());
+        }
+    }
 
     #[test]
     fn splitting_overlaps_and_handles_unicode() {

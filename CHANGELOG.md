@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6
+
+- Index folders granted through the Linux document portal. Search respects revoked grants and continues to skip hidden files and symlinks.
+- Adapt the sandboxed desktop app for model setup and folder indexing. Show only the actions and search areas supported by the initial sandboxed configuration.
+- Prepare AppStream release metadata and a desktop screenshot, and document the Flatpak build and validation work.
+
 ## 0.4.5
 
 - Discover installed settings pages in COSMIC, GNOME, KDE Plasma 6, Cinnamon, Xfce, MATE, and LXQt. Index available translations and open discovered pages from the desktop app. Run `semfind index` from your desktop session to refresh the catalog without rescanning personal folders.

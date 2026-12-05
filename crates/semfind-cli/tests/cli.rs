@@ -90,13 +90,28 @@ esac
 fn status_json_and_usage_exit_codes() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let index = temp.path().join("index");
-    let status_output = cli(&index).args(["status", "--json"]).output()?;
+    let model = temp.path().join("model");
+    let status_command = || {
+        let mut command = cli(&index);
+        command
+            .arg("--model-dir")
+            .arg(&model)
+            .args(["status", "--json"]);
+        command
+    };
+    let status_output = status_command().output()?;
     assert_eq!(has_init_hint(&status_output), cfg!(target_os = "linux"));
     let status = success(status_output)?;
     let status: serde_json::Value = serde_json::from_slice(&status)?;
     assert_eq!(status["files"], 0, "{status}");
     assert_eq!(status["commands"], 0, "{status}");
     assert!(status["roots"].as_array().unwrap().is_empty());
+    assert_eq!(status["model_files_present"], false);
+    fs::create_dir(&model)?;
+    fs::write(model.join("model.onnx"), "")?;
+    fs::write(model.join("tokenizer.json"), "")?;
+    let status: serde_json::Value = serde_json::from_slice(&success(status_command().output()?)?)?;
+    assert_eq!(status["model_files_present"], true);
     let search = cli(&index).args(["missing", "--json"]).output()?;
     assert_eq!(has_init_hint(&search), cfg!(target_os = "linux"));
     assert_eq!(
